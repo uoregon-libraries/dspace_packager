@@ -12,9 +12,9 @@ from packager.helpers import zip_work
 view_blueprint = Blueprint('views', __name__, template_folder='templates')
 
 class SetupForm(FlaskForm):
-    content_path = StringField('Content path', validators=[InputRequired('Content path')])
-    metadata_filename = StringField('Metadata filename', validators=[InputRequired('Metadata filename')])
-    config_filename = StringField('Config filename', validators=[InputRequired('Config filename')])
+    content_path = StringField('Content path', validators=[InputRequired('Content path')], default="files")
+    metadata_filename = StringField('Metadata filename')
+    config_filename = StringField('Config filename', validators=[InputRequired('Config filename')], default="config")
     project_type = RadioField('Project type',
                 choices=["archives", "chc", "etd"], 
                 validators=[InputRequired('Project type required.')])

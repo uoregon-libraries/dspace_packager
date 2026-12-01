@@ -12,6 +12,8 @@ from flask import current_app as app
 from zipfile import ZipFile
 import glob
 import csv
+from pathlib import Path
+
 
 # global vars
 projpath = ""
@@ -67,12 +69,14 @@ def write_colls(record, recordpath: str):
     with open(xml_filepath, 'w', encoding='utf-8') as f:
       f.write(content)
 
-def write_contents(record, recordpath: str):
+def write_contents(record, recordpath: str, sups: list):
     """Writes the contents file"""
     fpath = os.path.join(recordpath, "contents")
     with open(fpath, 'w', encoding='utf-8') as f:
-      f.write(f"{record.filename}\tbundle:ORIGINAL\n")
+      f.write(f"{record.filename}\tprimary:true\n")
       f.write("license.txt\tbundle:LICENSE\n")
+      for sup in sups:
+        f.write(f"{Path(sup).name}\tbundle:ORIGINAL\n")
 
 def copy_license(recordpath: str):
     curdir = os.getcwd()
@@ -80,12 +84,49 @@ def copy_license(recordpath: str):
     dest_path = os.path.join(recordpath, "license.txt")
     shutil.copy(license_path, dest_path)
 
-def copy_content_file(record, sourcedir, destdir: str):
+def copy_content_file(record, destdir: str):
     """Copies the content file associated with the record."""
+    global filepath
     filename = record.filename
-    source_path = os.path.join(sourcedir, filename)
+    source_path = os.path.join(filepath, filename)
     dest_path = os.path.join(destdir, filename)
     shutil.copy(source_path, dest_path)
+
+def sup_dir(record) -> str:
+  return Path(record.filename).with_suffix("")
+
+#for use with ETDs
+def sup_files(record, destdir) -> list:
+  global filepath
+  MAXSIZE = os.getenv('MAXSIZE', default = 10485760)
+  sups = []
+  if filepath.find("etd") == -1:
+    return sups
+  dirpath = os.path.join(filepath, sup_dir(record))
+  if os.path.exists(dirpath):
+    sups = glob.glob(os.path.join(dirpath, "*"))
+    for sup in sups:
+      if os.path.getsize(sup) > MAXSIZE:
+        log.info(f"{sup} has filesize {os.path.getsize(sup)}")
+      shutil.copy(sup, destdir)
+  return sups
+
+#avoid potential name collision between etd subdirs
+def rename(zipfile):
+  global filepath
+  dirname, newdirname = sup_dirname(zipfile.namelist())
+  if dirname == "":
+    return
+  os.rename(os.path.join(filepath, dirname), os.path.join(filepath, newdirname))
+
+def sup_dirname(names: list):
+  dirname = ""
+  for name in names:
+    if name.endswith("263/"):
+      dirname = name
+    elif name.endswith(".pdf"):
+      newdirname = Path(name).with_suffix("")
+  return dirname, str(newdirname)
 
 def process_everything(projname: str, datafile: str, configfile: str, filedir: str) -> int:
     """Processes all lines in the data file."""
@@ -108,8 +149,9 @@ def process_everything(projname: str, datafile: str, configfile: str, filedir: s
         #all the zips are in files, unzip them
         zips = glob.glob(os.path.join(filepath, "*.zip"))
         for zip in zips:
-          with ZipFile(zip, 'r') as zip_ref:
-            zip_ref.extractall(filepath)
+          zip_ref = ZipFile(zip, 'r')
+          zip_ref.extractall(filepath)
+          rename(zip_ref)
         items = glob.glob(os.path.join(filepath, "*DATA.xml"))
       else:
         csvfile = open(data_file_path, newline='')
@@ -129,9 +171,10 @@ def process_everything(projname: str, datafile: str, configfile: str, filedir: s
           record_dir_path = create_dir(record.dirname)
           write_xml(record, record_dir_path)
           write_colls(record, record_dir_path)
-          copy_content_file(record, filepath, record_dir_path)
+          copy_content_file(record, record_dir_path)
           copy_license(record_dir_path)
-          write_contents(record, record_dir_path)
+          suplist = sup_files(record, record_dir_path)#needed for etds
+          write_contents(record, record_dir_path, suplist)
         except Exception as e:
           log.error(e, exc_info=True)
           errorcount += 1
