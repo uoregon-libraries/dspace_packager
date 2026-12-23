@@ -87,7 +87,7 @@ def copy_content_file(record, sourcedir, destdir: str):
     dest_path = os.path.join(destdir, filename)
     shutil.copy(source_path, dest_path)
 
-def process_everything(projname: str, datafile: str, configfile: str, filedir: str) -> int:
+def process_everything(projname: str, datafile: str, configfile: str, filedir: str, delim: str) -> int:
     """Processes all lines in the data file."""
     global projpath, workpath, filepath, configpath
     basedir = "/app/instance"
@@ -112,10 +112,9 @@ def process_everything(projname: str, datafile: str, configfile: str, filedir: s
             zip_ref.extractall(filepath)
         items = glob.glob(os.path.join(filepath, "*DATA.xml"))
       else:
-        csvfile = open(data_file_path, newline='')
-        dialect = csv.Sniffer().sniff(csvfile.read(1024))
-        delimiter = dialect.delimiter
-        csvfile.close()
+        delimiter = "\t"
+        if delim == "comma":
+           delimiter = ","
         f = open(data_file_path, "r")
         items = f.readlines()
 
